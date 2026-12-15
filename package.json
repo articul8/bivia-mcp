@@ -17,6 +17,7 @@
   },
   "files": [
     "server.js",
+    "tools.js",
     "format.js",
     "oauth.js",
     "skills",

@@ -3,8 +3,9 @@
 // decision API as tools. Works in any MCP host (Claude Code, Codex,
 // VS Code, …) over stdio via `npx -y @articul8/bivia-mcp`.
 //
-// 8 tools: bivia_boolean, bivia_choice, bivia_score, bivia_set, bivia_span,
-//          bivia_decide, bivia_ground, bivia_ds.
+// 13 tools: bivia_boolean, bivia_choice, bivia_score, bivia_set, bivia_span,
+//           bivia_decide, bivia_ground, bivia_ds, bivia_extract,
+//           bivia_audio_attribute, bivia_login, bivia_signup, bivia_auth_status.
 //
 // Tools are always listable (no API key required to list). A missing
 // A8_API_KEY only fails at call time with a clear, actionable message.
@@ -19,6 +20,7 @@ import {
 import Bivia, { APIError, APIConnectionError } from "@articul8/bivia";
 
 import { formatAnswer, formatDistribution } from "./format.js";
+import { withDefaults, createDecisionTools } from "./tools.js";
 import {
   OAuthError,
   resolveAuthConfig,
@@ -179,9 +181,6 @@ function toolPlatformUrl(raw) {
   return raw;
 }
 
-// Request defaults: fast mode, the model may abstain, and never think (think:true 500s).
-const withDefaults = (body) => ({ domain: null, mode: "fast", allow_abstain: true, ...body, think: false });
-
 // "Test", as in the browser extension popup: one real call with the active credential (and the same body).
 const TEST_TEXT = {
   ok: "OK",
@@ -229,226 +228,13 @@ async function testConnection() {
 }
 
 // ---------------------------------------------------------------------------
-// Shared JSON-schema fragments.
-// ---------------------------------------------------------------------------
-const STATE = {
-  type: "string",
-  description:
-    "The situation/context as plain text (NOTE: a plain string). Optional for most endpoints.",
-};
-const QUESTION = {
-  type: "string",
-  description: "The question to decide. Required.",
-};
-
-// ---------------------------------------------------------------------------
 // Tool definitions: { name, description, inputSchema (JSON Schema), run }.
 // ---------------------------------------------------------------------------
 const TOOLS = [
-  {
-    name: "bivia_boolean",
-    description:
-      "Ask Bivia a yes/no question and get a calibrated true/false with confidence. Use for binary decisions.",
-    inputSchema: {
-      type: "object",
-      properties: { state: STATE, question: QUESTION },
-      required: ["question"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.decisions.boolean(withDefaults({ state: a.state ?? "", question: a.question }))
-      ),
-  },
-  {
-    name: "bivia_choice",
-    description:
-      "Pick the single best option from a list of choices, with a calibrated distribution over all of them. Also drives optimization loops (choices = candidate actions).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        state: STATE,
-        question: QUESTION,
-        choices: {
-          type: "array",
-          items: { type: "string" },
-          description: "The candidate options to choose from. Required.",
-        },
-      },
-      required: ["question", "choices"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.decisions.choice(
-          withDefaults({ state: a.state ?? "", question: a.question, choices: a.choices })
-        )
-      ),
-  },
-  {
-    name: "bivia_score",
-    description:
-      "Rate something on a numeric range (e.g. 0-10). Returns the chosen score and a per-bucket distribution.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        state: STATE,
-        question: QUESTION,
-        range: {
-          type: "array",
-          items: { type: "number" },
-          minItems: 2,
-          maxItems: 2,
-          description: "[min, max] of the scoring range. Optional (defaults apply).",
-        },
-      },
-      required: ["question"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.decisions.score(
-          withDefaults({
-            state: a.state ?? "",
-            question: a.question,
-            buckets: 11,
-            ...(a.range ? { range: a.range } : {}),
-          })
-        )
-      ),
-  },
-  {
-    name: "bivia_set",
-    description:
-      "Pick the valid SUBSET of options (zero, one, or many may apply). Returns the chosen set and a distribution.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        state: STATE,
-        question: QUESTION,
-        options: {
-          type: "array",
-          items: { type: "string" },
-          description: "The candidate options; any valid subset may be selected. Required.",
-        },
-      },
-      required: ["question", "options"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.decisions.multiSelect(
-          withDefaults({ state: a.state ?? "", question: a.question, options: a.options })
-        )
-      ),
-  },
-  {
-    name: "bivia_span",
-    description:
-      "Localize the text evidence that answers the question. Returns verbatim quotes with character offsets into `state`. `state` is required here.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        state: {
-          type: "string",
-          description: "The text to find evidence in. REQUIRED for span.",
-        },
-        question: QUESTION,
-      },
-      required: ["state", "question"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.decisions.span(withDefaults({ state: a.state, question: a.question }))
-      ),
-  },
-  {
-    name: "bivia_decide",
-    description:
-      "Generic typed decision across arbitrary outcomes. Returns the chosen outcome and a distribution.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        state: STATE,
-        question: QUESTION,
-        outcomes: {
-          type: "array",
-          items: { type: "string" },
-          description: "The candidate outcomes to decide among. Required.",
-        },
-      },
-      required: ["question", "outcomes"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.decisions.create(
-          withDefaults({ state: a.state ?? "", question: a.question, outcomes: a.outcomes })
-        )
-      ),
-  },
-  {
-    name: "bivia_ground",
-    description:
-      "Visual grounding: find and localize regions in an image. Returns labeled bounding boxes (coords normalized [0,1000]).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        question: QUESTION,
-        image: {
-          type: "object",
-          description: "One image, by URL or base64.",
-          properties: {
-            url: { type: "string", description: "Image URL." },
-            b64: { type: "string", description: "Base64-encoded image bytes." },
-            mime: { type: "string", description: 'MIME type, e.g. "image/png".' },
-          },
-        },
-      },
-      required: ["question", "image"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.grounding.image(
-          withDefaults({ state: "", question: a.question, images: a.image ? [a.image] : [] })
-        )
-      ),
-  },
-  {
-    name: "bivia_ds",
-    description:
-      "Data-science / signal decision over numeric time-series. The host CPU profiler folds a data profile into state; you send raw numbers.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        question: QUESTION,
-        signals: {
-          type: "array",
-          description:
-            'Signals: [{ name, data:[channels][samples], fs?, dtype:"float32" }]. Required.',
-          items: { type: "object" },
-        },
-        options: {
-          type: "array",
-          items: { type: "string" },
-          description: "Candidate methods/answers. Required.",
-        },
-        kind: {
-          type: "string",
-          enum: ["choice", "set", "boolean"],
-          description: 'How to decide (default "choice").',
-        },
-      },
-      required: ["question", "signals", "options"],
-    },
-    run: (a) =>
-      callBivia((c) =>
-        c.data.decide(
-          withDefaults({
-            state: "",
-            question: a.question,
-            signals: a.signals,
-            options: a.options,
-            kind: a.kind ?? "choice",
-          })
-        )
-      ),
-  },
+  ...createDecisionTools({
+    callBivia,
+    createError: (message, code) => new ToolError(message, code),
+  }),
   {
     name: "bivia_login",
     description:
@@ -587,7 +373,7 @@ function renderError(err) {
 // ---------------------------------------------------------------------------
 const SERVER_INSTRUCTIONS = [
   "Bivia is a calibrated decision engine. Use it when you need a structured, calibrated decision (with probabilities and honest abstention) rather than a free-form guess.",
-  "Tool selection: bivia_boolean (yes/no), bivia_choice (pick one from a list), bivia_score (numeric rating on a range), bivia_set (multi-select subset), bivia_span (exact supporting text offsets in state), bivia_decide (auto-detect type), bivia_ground (bounding boxes in an image), bivia_ds (raw numeric signals).",
+  "Tool selection: bivia_boolean (yes/no), bivia_choice (pick one from a list), bivia_score (numeric rating on a range), bivia_set (multi-select subset), bivia_span (exact supporting text offsets in state), bivia_decide (auto-detect type), bivia_ground (bounding boxes in an image or temporal hits in a video), bivia_ds (raw numeric signals: set/choice/boolean/insights/when), bivia_extract (exact verbatim field extraction from text/documents), bivia_audio_attribute (emotion/condition/sound_event on a WAV clip).",
   "Always pass relevant context in `state` as plain text. When `status` is \"abstained\" (reported as \"unsure\"), do not fabricate a pick — gather more context or escalate to the user.",
   "If a call reports missing credentials, guide the user to run `bivia_login` (or `bivia_signup` if they need an account) or set A8_API_KEY.",
 ].join("\n");

@@ -13,12 +13,14 @@ Use the `bivia` MCP tools whenever a task needs a **calibrated, structured decis
 |---|---|---|
 | Yes / no decision | `bivia_boolean` | `question`, `state?` |
 | Pick one option from a list (routing, triage, next action) | `bivia_choice` | `question`, `choices[]`, `state?` |
-| Numeric rating on a scale (risk, urgency, quality) | `bivia_score` | `question`, `range?: [min, max]`, `state?` |
+| Numeric rating on a scale (risk, urgency, quality) | `bivia_score` | `question`, `range?: [min, max]`, `buckets?`, `state?` |
 | Multi-select: every option that applies (0, 1, or many) | `bivia_set` | `question`, `options[]`, `state?` |
 | Quote exact supporting passages with character offsets | `bivia_span` | `question`, `state` |
 | Auto-detect decision type when output shape isn't fixed | `bivia_decide` | `question`, `outcomes[]?`, `state?` |
-| Locate objects in an image (`[0, 1000]` bounding boxes) | `bivia_ground` | `question`, `image: { url \| b64, mime }` |
-| Decide over raw numeric / sensor signals | `bivia_ds` | `question`, `signals[]`, `options[]?`, `kind?` |
+| Locate objects in an image (`[0, 1000]` boxes) or events in a video | `bivia_ground` | `image?` or `video?`, `question?`, `mode?` |
+| Decide or run `insights`/`when` analysis over numeric / sensor signals | `bivia_ds` | `question`, `signals[]`, `options[]?`, `kind?`, `state?` |
+| Extract exact verbatim field value(s) from text or documents | `bivia_extract` | `question?` or `fields[]?`, `state?`, `documents[]?` |
+| Classify emotion, recording condition, or sound events on WAV audio | `bivia_audio_attribute` | `attr`, `audio` |
 
 ## Best practices
 

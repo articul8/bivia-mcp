@@ -39,7 +39,7 @@ Or with an API key:
 claude mcp add bivia --env A8_API_KEY=YOUR_KEY -- npx -y @articul8/bivia-mcp
 ```
 
-Verify with `/mcp` inside Claude Code — you should see `bivia` with 11 tools.
+Verify with `/mcp` inside Claude Code — you should see `bivia` with 13 tools.
 
 ### Codex
 
@@ -111,12 +111,14 @@ Add to your MCP config (`~/.cursor/mcp.json` or `claude_desktop_config.json`):
 |---|---|---|
 | `bivia_boolean` | Binary yes/no judgment with calibrated probability | `question`, `state?` |
 | `bivia_choice` | Pick one best option from a candidate list (classification, routing, next action) | `question`, `choices[]`, `state?` |
-| `bivia_score` | Rate severity, risk, urgency, or quality on a numeric scale | `question`, `range?: [min, max]`, `state?` |
+| `bivia_score` | Rate severity, risk, urgency, or quality on a numeric scale | `question`, `range?: [min, max]`, `buckets?` (2–26), `state?` |
 | `bivia_set` | Multi-select: return every option that applies (zero, one, or many) | `question`, `options[]`, `state?` |
 | `bivia_span` | Locate exact supporting passages in `state` with character offsets | `question`, `state` |
 | `bivia_decide` | Auto-detect the right decision type when the answer format isn't fixed | `question`, `outcomes[]?`, `state?` |
-| `bivia_ground` | Locate objects in an image and return normalized `[0, 1000]` bounding boxes | `question`, `image: { url \| b64, mime }` |
-| `bivia_ds` | Make a decision over raw numeric / sensor signals | `question`, `signals[]`, `options[]?`, `kind?` |
+| `bivia_ground` | Locate objects in an image (`[0, 1000]` boxes) or events/objects in a video | `image?` or `video?`, `question?`, `mode?`, video params |
+| `bivia_ds` | Make a decision or run `insights`/`when` analysis over raw numeric / sensor signals | `question`, `signals[]`, `options[]?`, `kind?`, `state?` |
+| `bivia_extract` | Extract exact verbatim field value(s) from text or documents with offsets | `question?` or `fields[]?`, `state?`, `documents[]?` |
+| `bivia_audio_attribute` | Classify speaker emotion, recording condition, or sound events on a WAV clip | `attr` (`emotion` \| `condition` \| `sound_event`), `audio` |
 
 ### Account tools
 
